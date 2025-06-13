@@ -27,28 +27,24 @@ export default function HomeScreen(): JSX.Element {
       <Text> style = {styles.headerText} Select sensors to track </Text>
       
       <CheckBox
-        style={styles.checkBoxes}
         title = "Camera"
         checked = {cameraCheck}
         onPress = {() => setCameraCheck(!cameraCheck)}
       />
     
       <CheckBox
-        style={styles.checkBoxes}
         title = "Acoustic (Microphone)"
         checked = {micCheck}
         onPress = {() => setMicCheck(!micCheck)}
       />
 
       <CheckBox
-        style={styles.checkBoxes}
         title = "Wifi"
         checked = {wifiCheck}
         onPress = {() => setWifiCheck(!wifiCheck)}
       />
 
       <CheckBox
-        style={styles.checkBoxes}
         title = "Light"
         checked = {lightCheck}
         onPress = {() => setLightCheck(!lightCheck)}
@@ -79,8 +75,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 6,
   },
-  checkBoxes: {
-    borderRadius: 8,
-    padding: 10,
-  }
 });
