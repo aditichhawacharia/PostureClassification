@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
-import { TextInput, Platform, StyleSheet } from 'react-native';
+import { TextInput, Platform, StyleSheet, Text } from 'react-native';
 import { Image } from 'expo-image';
 import { HelloWave } from '@/components/HelloWave';
 import ParallaxScrollView from '@/components/ParallaxScrollView';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
+import {CheckBox } from 'react-native-elements';
 
-export default function HomeScreen() {
+
+export default function HomeScreen(): JSX.Element {
   const [text, setText] = useState('');
+  const [cameraCheck,setCameraCheck] = useState(false);
+  const [micCheck,setMicCheck] = useState(false);
   return (
     <ThemedView style={styles.container}>
       <ThemedText style={styles.headerText}>Posture Classification Data</ThemedText>
@@ -17,7 +21,23 @@ export default function HomeScreen() {
         onChangeText={newText => setText(newText)}
         value={text}
       />
+      
+      <Text> Select sensors to track </Text>
+      
+      <CheckBox
+        title = "Camera"
+        checked = {cameraCheck}
+        onPress = {() => setCameraCheck(!cameraCheck)}
+      />
+    
+      <CheckBox
+        title = "Acoustic(Microphone)"
+        checked = {micCheck}
+        onPress = {() => setMicCheck(!micCheck)}
+      />
+          
     </ThemedView>
+    
   );
 }
 
@@ -37,7 +57,7 @@ const styles = StyleSheet.create({
     height: 40,
     borderColor: 'gray',
     borderWidth: 1,
-    color: 'white',
+    color: 'black',
     paddingHorizontal: 10,
     borderRadius: 6,
   },
