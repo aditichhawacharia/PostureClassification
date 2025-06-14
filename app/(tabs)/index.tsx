@@ -24,7 +24,7 @@ export default function HomeScreen(): JSX.Element {
         value={text}
       />
       
-      <Text> Select sensors to track </Text>
+      <Text style = {styles.headerText} > Select sensors to track </Text>
       
       <CheckBox
         title = "Camera"
