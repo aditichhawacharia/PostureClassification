@@ -39,7 +39,7 @@ export default function DataCollection(): JSX.Element {
       console.log('Analyzing image:', imageUri);
       
     } catch (error) {
-      Alert.alert('Analysis Error', 'Failed to analyze posture. Please try again.');
+      Alert.alert('Analysis Error', 'Photo doesn't have clear posture indication, failed');
       console.error('Posture analysis error:', error);
     } finally {
       setIsAnalyzing(false);
@@ -125,7 +125,7 @@ export default function DataCollection(): JSX.Element {
             {isAnalyzing ? (
               <View style={styles.analysisContainer}>
                 <ActivityIndicator size="large" color="#7C3AED" />
-                <Text style={styles.analysisText}>Analyzing posture...</Text>
+                <Text style={styles.analysisText}>Analyzing posture</Text>
               </View>
             ) : postureVerdict ? (
               <View style={styles.verdictContainer}>
