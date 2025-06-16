@@ -1,19 +1,18 @@
-import React, { useState } from 'react';
-import { TextInput, Platform, StyleSheet, Text } from 'react-native';
-import { Image } from 'expo-image';
-import { HelloWave } from '@/components/HelloWave';
-import ParallaxScrollView from '@/components/ParallaxScrollView';
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
-import {CheckBox } from 'react-native-elements';
-
+import { useNavigation } from '@react-navigation/native';
+import React, { useState } from 'react';
+import { Button, StyleSheet, Text, TextInput } from 'react-native';
+import { CheckBox } from 'react-native-elements';
 
 export default function HomeScreen(): JSX.Element {
+  const navigation = useNavigation<any>();
   const [text, setText] = useState('');
-  const [cameraCheck,setCameraCheck] = useState(false);
-  const [micCheck,setMicCheck] = useState(false);
-  const [wifiCheck,setWifiCheck] = useState(false);
-  const [lightCheck,setLightCheck] = useState(false);
+  const [cameraCheck, setCameraCheck] = useState(false);
+  const [micCheck, setMicCheck] = useState(false);
+  const [wifiCheck, setWifiCheck] = useState(false);
+  const [lightCheck, setLightCheck] = useState(false);
+
   return (
     <ThemedView style={styles.container}>
       <ThemedText style={styles.headerText}>Posture Classification Data</ThemedText>
@@ -24,34 +23,47 @@ export default function HomeScreen(): JSX.Element {
         value={text}
       />
       
-      <Text style = {styles.headerText} > Select sensors to track </Text>
+      <Text style={styles.headerText}>Select sensors to track</Text>
       
       <CheckBox
-        title = "Camera"
-        checked = {cameraCheck}
-        onPress = {() => setCameraCheck(!cameraCheck)}
+        title="Camera"
+        checked={cameraCheck}
+        onPress={() => setCameraCheck(!cameraCheck)}
       />
-    
+      
       <CheckBox
-        title = "Acoustic (Microphone)"
-        checked = {micCheck}
-        onPress = {() => setMicCheck(!micCheck)}
+        title="Acoustic (Microphone)"
+        checked={micCheck}
+        onPress={() => setMicCheck(!micCheck)}
       />
-
+      
       <CheckBox
-        title = "Wifi"
-        checked = {wifiCheck}
-        onPress = {() => setWifiCheck(!wifiCheck)}
+        title="Wifi"
+        checked={wifiCheck}
+        onPress={() => setWifiCheck(!wifiCheck)}
       />
-
+      
       <CheckBox
-        title = "Light"
-        checked = {lightCheck}
-        onPress = {() => setLightCheck(!lightCheck)}
+        title="Light"
+        checked={lightCheck}
+        onPress={() => setLightCheck(!lightCheck)}
       />
-          
+      
+      <Button 
+        title="submit" 
+        onPress={() => {
+          const SelectedSensors = [];
+          if (lightCheck) SelectedSensors.push('Light');
+          if (wifiCheck) SelectedSensors.push('Wifi');
+          if (micCheck) SelectedSensors.push('Acoustic');
+          if (cameraCheck) SelectedSensors.push('Camera');
+          navigation.navigate("datacollection", {
+            trialId: text,
+            sensors: SelectedSensors
+          });
+        }}
+      />
     </ThemedView>
-    
   );
 }
 
@@ -60,19 +72,24 @@ const styles = StyleSheet.create({
     padding: 16,
     flex: 1,
     justifyContent: 'center',
-    textAlign:'center',
+    alignItems: 'center',
     gap: 12,
   },
   headerText: {
     fontSize: 18,
     fontWeight: 'bold',
+    color: 'white',
   },
   input: {
     height: 40,
-    borderColor: 'gray',
-    borderWidth: 1,
+    borderColor: 'white',
+    borderWidth: 3,
     color: 'black',
     paddingHorizontal: 10,
     borderRadius: 6,
+    width: '100%', 
+  },
+  text: {
+    color: 'white',
   },
 });
