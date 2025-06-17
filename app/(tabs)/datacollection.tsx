@@ -86,7 +86,7 @@ export default function DataCollection(): JSX.Element {
         mediaTypes: ImagePicker.MediaTypeOptions.Videos,
         allowsEditing: true,
         quality: 0.8,
-        videoMaxDuration: 30, // 30 second max duration
+        videoMaxDuration: 30, 
         videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
       });
 
