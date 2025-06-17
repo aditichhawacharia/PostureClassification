@@ -4,14 +4,14 @@ import { useRoute } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import React, { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View
+  ActivityIndicator,
+  Alert,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
 
 export default function DataCollection(): JSX.Element {
@@ -103,7 +103,7 @@ export default function DataCollection(): JSX.Element {
       </ThemedView>
 
       <View style={styles.bodySection}>
-        {!image ? (
+        {sensors.includes("Camera") && !image ? (
           <View style={styles.captureSection}>
             <View style={styles.instructionContainer}>
               <Text style={styles.instructionText}>
@@ -118,7 +118,7 @@ export default function DataCollection(): JSX.Element {
               <Text style={styles.photoButtonText}>Take Photo of Posture</Text>
             </TouchableOpacity>
           </View>
-        ) : (
+        ) : sensors.includes("Camera") && image ? (
           <View style={styles.reviewSection}>
             <Image source={{ uri: image }} style={styles.image} />
             
@@ -152,7 +152,7 @@ export default function DataCollection(): JSX.Element {
               )}
             </View>
           </View>
-        )}
+        ) : null}
       </View>
     </ScrollView>
   );
