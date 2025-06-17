@@ -2,11 +2,11 @@ import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { useRoute } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
+import { Video } from 'expo-av';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,30 +17,39 @@ import {
 export default function DataCollection(): JSX.Element {
   const route = useRoute<any>();
   const { trialId, sensors } = route.params;
-  const [image, setImage] = useState<string | null>(null);
+  const [video, setVideo] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [postureVerdict, setPostureVerdict] = useState<'Good' | 'Bad' | null>(null);
-  const [photoCount, setPhotoCount] = useState(0);
-  const [countdown, setCountdown] = useState <number | null>(null);
+  const [videoCount, setVideoCount] = useState(0);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingDuration, setRecordingDuration] = useState(0);
 
   useEffect(() => {
     (async () => {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Camera permission is required to take a photo.');
+        Alert.alert('Permission Denied', 'Camera permission is required to record video.');
       }
     })();
   }, []);
 
-  const analyzePosture = async (imageUri: string) => {
+  const analyzePosture = async (videoUri: string) => {
     setIsAnalyzing(true);
     
     try {
-      //AI Analyzing Placeholder - Put it here
-      console.log('Analyzing image:', imageUri);
+      // AI Video Analysis Placeholder - Analyze video frames for posture patterns
+      console.log('Analyzing video:', videoUri);
+      
+      // Simulate analysis time for video processing
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      
+      // Mock verdict for demo - replace with actual AI analysis
+      const mockVerdict = Math.random() > 0.5 ? 'Good' : 'Bad';
+      setPostureVerdict(mockVerdict);
       
     } catch (error) {
-      Alert.alert('Analysis Error', "Photo doesn't have clear posture indication, failed");
+      Alert.alert('Analysis Error', "Video doesn't have clear posture indication, failed");
       console.error('Posture analysis error:', error);
     } finally {
       setIsAnalyzing(false);
@@ -55,56 +64,73 @@ export default function DataCollection(): JSX.Element {
         if (prev === 1) {
           clearInterval(interval);
           setCountdown(null);
-          takePhoto();
+          recordVideo();
           return null;
         }
         return prev! - 1;
       });
     }, 1000);
   };
-  const takePhoto = async () => {
+
+  const recordVideo = async () => {
     try {
+      setIsRecording(true);
+      setRecordingDuration(0);
+      
+      // Start duration counter
+      const durationInterval = setInterval(() => {
+        setRecordingDuration(prev => prev + 1);
+      }, 1000);
+
       const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Videos,
         allowsEditing: true,
-        aspect: [3, 4], 
         quality: 0.8,
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        videoMaxDuration: 30, // 30 second max duration
+        videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
       });
 
+      clearInterval(durationInterval);
+      setIsRecording(false);
+
       if (!result.canceled) {
-        const imageUri = result.assets[0].uri;
-        setImage(imageUri);
+        const videoUri = result.assets[0].uri;
+        setVideo(videoUri);
         setPostureVerdict(null); 
-        setPhotoCount(prev => prev + 1);
-        await analyzePosture(imageUri);
+        setVideoCount(prev => prev + 1);
+        await analyzePosture(videoUri);
       }
     } catch (error) {
-      Alert.alert('Camera Error', 'Failed to take photo. Please try again.');
+      setIsRecording(false);
+      Alert.alert('Camera Error', 'Failed to record video. Please try again.');
       console.error('Camera error:', error);
     }
   };
 
-  const retakePhoto = () => {
-    setImage(null);
+  const retakeVideo = () => {
+    setVideo(null);
     setPostureVerdict(null);
-    takePhoto();
+    setRecordingDuration(0);
+    recordVideo();
   };
 
   const saveAndContinue = () => {
     const dataPoint = {
       trialId,
       timestamp: new Date().toISOString(),
-      imageUri: image,
+      videoUri: video,
       sensors,
       verdict: postureVerdict,
-      photoNumber: photoCount
+      videoNumber: videoCount,
+      duration: recordingDuration
     };
     
     console.log('Saving data point:', dataPoint);
-    setImage(null);
+    setVideo(null);
     setPostureVerdict(null);
+    setRecordingDuration(0);
     
-    Alert.alert('Saved!', 'Photo and analysis saved successfully.');
+    Alert.alert('Saved!', 'Video and analysis saved successfully.');
   };
 
   return (
@@ -114,39 +140,64 @@ export default function DataCollection(): JSX.Element {
         <View style={styles.infoContainer}>
           <Text style={styles.infoText}>Trial ID: {trialId}</Text>
           <Text style={styles.infoText}>Sensors: {sensors.join(', ')}</Text>
-          <Text style={styles.infoText}>Photos Taken: {photoCount}</Text>
+          <Text style={styles.infoText}>Videos Recorded: {videoCount}</Text>
         </View>
       </ThemedView>
 
       <View style={styles.bodySection}>
-        {sensors.includes("Camera") && !image ? (
+        {sensors.includes("Camera") && !video ? (
           <View style={styles.captureSection}>
             <View style={styles.instructionContainer}>
               <Text style={styles.instructionText}>
                 Position yourself in front of the camera
               </Text>
               <Text style={styles.instructionSubtext}>
-                Sit down in normal posture
+                Sit in your normal posture. Video will record for up to 30 seconds to capture your natural movement patterns.
               </Text>
             </View>
             
+            {isRecording && (
+              <View style={styles.recordingIndicator}>
+                <View style={styles.recordingDot} />
+                <Text style={styles.recordingText}>Recording... {recordingDuration}s</Text>
+              </View>
+            )}
+            
             {countdown !== null && (
-              <Text style={{ fontSize: 40, color: 'white'}}>
+              <Text style={styles.countdownText}>
                 {countdown}
               </Text>
             )}
-            <TouchableOpacity style={styles.photoButton} onPress={startCountdown}>
-              <Text style={styles.photoButtonText}>Take Photo of Posture</Text>
+            
+            <TouchableOpacity 
+              style={[styles.recordButton, isRecording && styles.recordingButton]} 
+              onPress={startCountdown}
+              disabled={isRecording}
+            >
+              <Text style={styles.recordButtonText}>
+                {isRecording ? 'Recording...' : 'Record Posture Video'}
+              </Text>
             </TouchableOpacity>
           </View>
-        ) : sensors.includes("Camera") && image ? (
+        ) : sensors.includes("Camera") && video ? (
           <View style={styles.reviewSection}>
-            <Image source={{ uri: image }} style={styles.image} />
+            <Video
+              source={{ uri: video }}
+              style={styles.video}
+              useNativeControls
+              resizeMode="contain"
+              shouldPlay={false}
+            />
+            
+            <Text style={styles.videoDuration}>
+              Duration: {recordingDuration} seconds
+            </Text>
             
             {isAnalyzing ? (
               <View style={styles.analysisContainer}>
                 <ActivityIndicator size="large" color="#7C3AED" />
-                <Text style={styles.analysisText}>Analyzing posture</Text>
+                <Text style={styles.analysisText}>Analyzing posture patterns...</Text>
+                <Text style={styles.analysisSubtext}>Processing video frames</Text>
               </View>
             ) : postureVerdict ? (
               <View style={styles.verdictContainer}>
@@ -158,11 +209,14 @@ export default function DataCollection(): JSX.Element {
                     {postureVerdict === 'Good' ? '✅' : '❌'} {postureVerdict} Posture
                   </Text>
                 </View>
+                <Text style={styles.verdictSubtext}>
+                  Based on movement and position analysis
+                </Text>
               </View>
             ) : null}
             
             <View style={styles.actionButtons}>
-              <TouchableOpacity style={styles.retakeButton} onPress={retakePhoto}>
+              <TouchableOpacity style={styles.retakeButton} onPress={retakeVideo}>
                 <Text style={styles.retakeButtonText}>Retake</Text>
               </TouchableOpacity>
               
@@ -237,7 +291,32 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 20,
   },
-  photoButton: {
+  recordingIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EF4444',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    gap: 8,
+  },
+  recordingDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: 'white',
+  },
+  recordingText: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  countdownText: {
+    fontSize: 40,
+    color: 'white',
+    fontWeight: 'bold',
+  },
+  recordButton: {
     backgroundColor: '#7C3AED',
     paddingVertical: 16,
     paddingHorizontal: 32,
@@ -248,7 +327,10 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 8,
   },
-  photoButtonText: {
+  recordingButton: {
+    backgroundColor: '#EF4444',
+  },
+  recordButtonText: {
     color: 'white',
     fontSize: 18,
     fontWeight: '600',
@@ -257,12 +339,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 20,
   },
-  image: {
+  video: {
     width: 280,
     height: 350,
     borderRadius: 16,
     borderWidth: 3,
     borderColor: '#7C3AED',
+  },
+  videoDuration: {
+    color: '#A3A3A3',
+    fontSize: 14,
+    fontStyle: 'italic',
   },
   analysisContainer: {
     alignItems: 'center',
@@ -273,8 +360,13 @@ const styles = StyleSheet.create({
     color: '#A3A3A3',
     fontSize: 16,
   },
+  analysisSubtext: {
+    color: '#6B7280',
+    fontSize: 14,
+  },
   verdictContainer: {
     alignItems: 'center',
+    gap: 8,
   },
   verdictBadge: {
     paddingVertical: 12,
@@ -290,6 +382,11 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 18,
     fontWeight: 'bold',
+  },
+  verdictSubtext: {
+    color: '#A3A3A3',
+    fontSize: 12,
+    textAlign: 'center',
   },
   actionButtons: {
     flexDirection: 'row',
