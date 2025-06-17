@@ -21,6 +21,7 @@ export default function DataCollection(): JSX.Element {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [postureVerdict, setPostureVerdict] = useState<'Good' | 'Bad' | null>(null);
   const [photoCount, setPhotoCount] = useState(0);
+  const [countdown, setCountdown] = useState <number | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -39,13 +40,28 @@ export default function DataCollection(): JSX.Element {
       console.log('Analyzing image:', imageUri);
       
     } catch (error) {
-      Alert.alert('Analysis Error', 'Photo doesn't have clear posture indication, failed');
+      Alert.alert('Analysis Error', "Photo doesn't have clear posture indication, failed");
       console.error('Posture analysis error:', error);
     } finally {
       setIsAnalyzing(false);
     }
   };
 
+  const startCountdown = () => {
+    setCountdown(3);
+
+    const interval = setInterval(() => {
+      setCountdown(prev => {
+        if (prev === 1) {
+          clearInterval(interval);
+          setCountdown(null);
+          takePhoto();
+          return null;
+        }
+        return prev! - 1;
+      });
+    }, 1000);
+  };
   const takePhoto = async () => {
     try {
       const result = await ImagePicker.launchCameraAsync({
@@ -114,7 +130,12 @@ export default function DataCollection(): JSX.Element {
               </Text>
             </View>
             
-            <TouchableOpacity style={styles.photoButton} onPress={takePhoto}>
+            {countdown !== null && (
+              <Text style={{ fontSize: 40, color: 'white'}}>
+                {countdown}
+              </Text>
+            )}
+            <TouchableOpacity style={styles.photoButton} onPress={startCountdown}>
               <Text style={styles.photoButtonText}>Take Photo of Posture</Text>
             </TouchableOpacity>
           </View>
