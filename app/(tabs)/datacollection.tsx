@@ -1,6 +1,7 @@
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
 import { useRoute } from '@react-navigation/native';
+import AudioCapture from '../audiocapture';
 import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import * as Sharing from 'expo-sharing';
@@ -20,6 +21,7 @@ export default function DataCollection(): JSX.Element {
   const route = useRoute<any>();
   const { trialId, sensors, researcherId } = route.params;
   const [photo, setPhoto] = useState<string | null>(null);
+  const [audioUri, setAudioUri] = useState<string | null>(null);
   const [manualVerdict, setManualVerdict] = useState<'Good' | 'Bad' | null>(null);
   const [confidenceScore, setConfidenceScore] = useState<number>(5);
   const [postureNotes, setPostureNotes] = useState<string>('');
@@ -387,6 +389,22 @@ export default function DataCollection(): JSX.Element {
             </View>
           </View>
         ) : null}
+
+        {/* AUDIO CAPTURE SECTION */}
+        {sensors.includes("Acoustic") && (
+          <View style={{ marginVertical: 20, paddingHorizontal: 16 }}>
+            <Text style={{ color: 'white', fontSize: 20, fontWeight: 'bold', marginBottom: 10 }}>
+              Acoustic (Microphone) Recording
+            </Text>
+            <AudioCapture onAudioRecorded={uri => setAudioUri(uri)} />
+            {audioUri && (
+              <Text style={{ color: 'lightgray', marginTop: 10 }}>
+                Audio recorded at: {audioUri}
+              </Text>
+            )}
+          </View>
+        )}
+
       </ScrollView>
     </ScrollView>
   );
