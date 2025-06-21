@@ -172,6 +172,60 @@ export default function DataCollection(): JSX.Element {
     }
   };
 
+  const saveAudioDataPoint = async () => {
+    if (!manualVerdict || !audioUri) {
+      Alert.alert('Missing Label or Audio', 'Please label the posture and ensure audio is recorded.');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const timestamp = new Date().toISOString();
+      const filename = `audio_${trialId}_${timestamp.replace(/[:.]/g, '-')}.m4a`;
+
+      const dataPoint = {
+        id: `${trialId}_audio_${Date.now()}`,
+        trialId,
+        timestamp,
+        researcherId,
+        audioFilename: filename,
+        originalAudioUri: audioUri,
+        sensors,
+        label: manualVerdict,
+        confidence: confidenceScore,
+        notes: postureNotes,
+        deviceInfo: {
+          platform: 'mobile',
+        },
+      };
+
+      const dataDir = `${FileSystem.documentDirectory}posture_data/`;
+      const dirInfo = await FileSystem.getInfoAsync(dataDir);
+      if (!dirInfo.exists) {
+        await FileSystem.makeDirectoryAsync(dataDir, { intermediates: true });
+      }
+
+      const audioPath = `${dataDir}${filename}`;
+      await FileSystem.copyAsync({ from: audioUri, to: audioPath });
+
+      const metadataFile = `${dataDir}metadata_${filename.replace('.m4a', '.json')}`;
+      await FileSystem.writeAsStringAsync(metadataFile, JSON.stringify(dataPoint, null, 2));
+
+      setSavedFiles(prev => [...prev, filename]);
+
+      Alert.alert('Audio Saved!', `Saved audio file: ${filename}`);
+      setAudioUri(null);
+      setManualVerdict(null);
+      setPostureNotes('');
+    } catch (error) {
+      console.error('Error saving audio:', error);
+      Alert.alert('Error', 'Failed to save audio data.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+
   const showSavedFiles = async () => {
     try {
       const dataDir = `${FileSystem.documentDirectory}posture_data/`;
@@ -397,11 +451,98 @@ export default function DataCollection(): JSX.Element {
               Acoustic (Microphone) Recording
             </Text>
             <AudioCapture onAudioRecorded={uri => setAudioUri(uri)} />
-            {audioUri && (
-              <Text style={{ color: 'lightgray', marginTop: 10 }}>
-                Audio recorded at: {audioUri}
-              </Text>
-            )}
+              {audioUri && (
+                <View style={{ marginTop: 20 }}>
+                  {/* Manual Labeling Section for Audio */}
+                  <View style={styles.labelingContainer}>
+                    <Text style={styles.labelingTitle}>🏷️ Manual Label for Audio (Required)</Text>
+
+                    <View style={styles.verdictButtons}>
+                      <TouchableOpacity
+                        style={[
+                          styles.verdictButton,
+                          styles.goodButton,
+                          manualVerdict === 'Good' && styles.selectedButton
+                        ]}
+                        onPress={() => setManualVerdict('Good')}
+                      >
+                        <Text style={styles.verdictButtonText}>✅ Good Posture</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={[
+                          styles.verdictButton,
+                          styles.badButton,
+                          manualVerdict === 'Bad' && styles.selectedButton
+                        ]}
+                        onPress={() => setManualVerdict('Bad')}
+                      >
+                        <Text style={styles.verdictButtonText}>❌ Bad Posture</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    {manualVerdict && (
+                      <View style={styles.confidenceContainer}>
+                        <Text style={styles.confidenceLabel}>
+                          Confidence Level: {confidenceScore}/10
+                        </Text>
+                        <View style={styles.confidenceSlider}>
+                          {[...Array(10)].map((_, i) => (
+                            <TouchableOpacity
+                              key={i}
+                              style={[
+                                styles.confidenceDot,
+                                i < confidenceScore && styles.activeDot
+                              ]}
+                              onPress={() => setConfidenceScore(i + 1)}
+                            />
+                          ))}
+                        </View>
+                        <Text style={styles.confidenceHint}>
+                          How sure are you about this label?
+                        </Text>
+                      </View>
+                    )}
+
+                    <TextInput
+                      style={styles.notesInput}
+                      placeholder="Optional notes about posture..."
+                      placeholderTextColor="#666"
+                      value={postureNotes}
+                      onChangeText={setPostureNotes}
+                      multiline
+                      numberOfLines={3}
+                    />
+                  </View>
+
+                  {/* Retake + Save Button */}
+                  <View style={styles.actionButtons}>
+                    <TouchableOpacity
+                      style={styles.retakeButton}
+                      onPress={() => {
+                        setAudioUri(null);
+                        setManualVerdict(null);
+                        setPostureNotes('');
+                      }}
+                    >
+                      <Text style={styles.retakeButtonText}>Retake</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.saveButton,
+                        (!manualVerdict || isSaving) && styles.disabledButton
+                      ]}
+                      onPress={saveAudioDataPoint}
+                      disabled={!manualVerdict || isSaving}
+                    >
+                      <Text style={styles.saveButtonText}>
+                        {isSaving ? 'Saving...' : 'Save & Continue'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
           </View>
         )}
 

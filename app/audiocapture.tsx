@@ -168,5 +168,6 @@ const styles = StyleSheet.create({
   },
   recordingText: {
     fontSize: 16,
+    color: 'white'
   },
 });
