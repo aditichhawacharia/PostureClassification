@@ -1,24 +1,60 @@
 import { ThemedText } from '@/components/ThemedText';
 import { ThemedView } from '@/components/ThemedView';
-import { useRoute } from '@react-navigation/native';
-import AudioCapture from '../audiocapture';
+import { RouteProp, useRoute } from '@react-navigation/native';
+import { decode } from 'base64-arraybuffer';
 import * as FileSystem from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
-import * as Sharing from 'expo-sharing';
 import React, { useEffect, useState } from 'react';
 import {
-  Alert,
-  Image,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
+    Alert,
+    Image,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from 'react-native';
+import { supabase } from '../../lib/supabase';
+import AudioCapture from '../audiocapture';
+
+interface RouteParams {
+  trialId: string;
+  sensors: string[];
+  researcherId: string;
+}
+
+type RootStackParamList = {
+  DataCollection: RouteParams;
+};
+
+type DataCollectionRouteProp = RouteProp<RootStackParamList, 'DataCollection'>;
+
+interface DataPoint {
+  id: string;
+  trial_id: string;
+  timestamp: string;
+  researcher_id: string;
+  sensor_type: string;
+  filename: string;
+  file_url: string;
+  label: string;
+  confidence: number;
+  notes: string;
+  photo_number?: number;
+  device_info: { platform: string };
+  created_at: string;
+}
+
+interface DatabaseDataPoint {
+  sensor_type: string;
+  label: string;
+  confidence: number;
+  created_at: string;
+}
 
 export default function DataCollection(): JSX.Element {
-  const route = useRoute<any>();
+  const route = useRoute<DataCollectionRouteProp>();
   const { trialId, sensors, researcherId } = route.params;
   const [photo, setPhoto] = useState<string | null>(null);
   const [audioUri, setAudioUri] = useState<string | null>(null);
@@ -29,7 +65,8 @@ export default function DataCollection(): JSX.Element {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const [savedFiles, setSavedFiles] = useState<string[]>([]);
+  const [savedCount, setSavedCount] = useState(0);
+  const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -61,7 +98,7 @@ export default function DataCollection(): JSX.Element {
     try {
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
+        allowsEditing: false,
         quality: 0.8,
         aspect: [3, 4],
       });
@@ -91,6 +128,54 @@ export default function DataCollection(): JSX.Element {
     startCountdown();
   };
 
+  const uploadImageFile = async (imageUri: string, filename: string): Promise<string> => {
+    try {
+      console.log('Starting image upload process...');
+      console.log('Image URI:', imageUri);
+      console.log('Filename:', filename);
+
+      // Read the image file as base64
+      const base64 = await FileSystem.readAsStringAsync(imageUri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      
+      console.log('Base64 length:', base64.length);
+
+      // Convert base64 to ArrayBuffer
+      const arrayBuffer = decode(base64);
+      
+      console.log('ArrayBuffer size:', arrayBuffer.byteLength);
+
+      // Upload the ArrayBuffer to Supabase Storage
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from('posture-images')
+        .upload(filename, arrayBuffer, {
+          contentType: 'image/jpeg',
+          cacheControl: '3600',
+          upsert: false
+        });
+
+      if (uploadError) {
+        console.error('Upload error:', uploadError);
+        throw new Error(`Upload failed: ${uploadError.message}`);
+      }
+
+      console.log('Upload data:', uploadData);
+
+      // Get public URL for the uploaded image
+      const { data: { publicUrl } } = supabase.storage
+        .from('posture-images')
+        .getPublicUrl(filename);
+
+      console.log('Upload successful, public URL:', publicUrl);
+      return publicUrl;
+      
+    } catch (error) {
+      console.error('Image upload error:', error);
+      throw error;
+    }
+  };
+
   const saveDataPoint = async () => {
     if (!manualVerdict) {
       Alert.alert('Missing Label', 'Please select Good or Bad posture before saving.');
@@ -98,60 +183,57 @@ export default function DataCollection(): JSX.Element {
     }
 
     setIsSaving(true);
+    setIsUploading(true);
 
     try {
       const timestamp = new Date().toISOString();
-      const filename = `posture_${trialId}_${timestamp.replace(/[:.]/g, '-')}.jpg`;
+      const filename = `posture_${trialId}_${photoCount}_${Date.now()}.jpg`;
       
-      const dataPoint = {
+      console.log('Starting image upload process...');
+      
+      const fileUrl = await uploadImageFile(photo!, filename);
+      
+      const dataPoint: DataPoint = {
         id: `${trialId}_${photoCount}_${Date.now()}`,
-        trialId,
+        trial_id: trialId,
         timestamp,
-        researcherId,
-        photoFilename: filename,
-        originalPhotoUri: photo,
-        sensors,
-        
-        label: manualVerdict, 
-        confidence: confidenceScore, 
+        researcher_id: researcherId,
+        sensor_type: 'Camera',
+        filename,
+        file_url: fileUrl,
+        label: manualVerdict,
+        confidence: confidenceScore,
         notes: postureNotes,
-        
-        photoNumber: photoCount,
-        deviceInfo: {
-          platform: 'mobile'
-        }
+        photo_number: photoCount,
+        device_info: { platform: 'mobile' },
+        created_at: timestamp
       };
 
-      const dataDir = `${FileSystem.documentDirectory}posture_data/`;
-      const dataDirInfo = await FileSystem.getInfoAsync(dataDir);
-      
-      if (!dataDirInfo.exists) {
-        await FileSystem.makeDirectoryAsync(dataDir, { intermediates: true });
-      }
-
-      const imagePath = `${dataDir}${filename}`;
-      await FileSystem.copyAsync({
-        from: photo!,
-        to: imagePath
+      console.log('Saving to database:', {
+        trial_id: dataPoint.trial_id,
+        sensor_type: dataPoint.sensor_type,
+        label: dataPoint.label,
+        file_url: dataPoint.file_url
       });
 
-      const metadataFile = `${dataDir}metadata_${filename.replace('.jpg', '.json')}`;
-      await FileSystem.writeAsStringAsync(metadataFile, JSON.stringify(dataPoint, null, 2));
+      const { error: dbError } = await supabase
+        .from('posture_data')
+        .insert([dataPoint]);
 
-      setSavedFiles(prev => [...prev, filename]);
+      if (dbError) {
+        console.error('Database error:', dbError);
+        throw new Error(`Database save failed: ${dbError.message}`);
+      }
 
-      console.log('Saved data point:', dataPoint);
-      console.log('Data directory:', dataDir);
-      console.log('Image saved to:', imagePath);
-      console.log('Metadata saved to:', metadataFile);
+      setSavedCount(prev => prev + 1);
       
       Alert.alert(
         'Saved Successfully!', 
-        `Photo and labels saved to:\n${dataDir}\n\nFile: ${filename}\nLabel: ${manualVerdict}\nConfidence: ${confidenceScore}/10\n\nTotal files saved: ${photoCount + 1}`,
+        `Image uploaded and data saved!\n\nLabel: ${manualVerdict}\nConfidence: ${confidenceScore}/10\nFile: ${filename}\n\nTotal saved: ${savedCount + 1}`,
         [
           {
-            text: 'View Files',
-            onPress: () => showSavedFiles()
+            text: 'View Data',
+            onPress: () => showDataSummary()
           },
           {
             text: 'Take Another',
@@ -166,9 +248,55 @@ export default function DataCollection(): JSX.Element {
       
     } catch (error) {
       console.error('Save error:', error);
-      Alert.alert('Save Error', 'Failed to save data. Please try again.');
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      Alert.alert('Save Error', `Failed to save data: ${errorMessage}\n\nPlease check your internet connection and try again.`);
     } finally {
       setIsSaving(false);
+      setIsUploading(false);
+    }
+  };
+
+  const uploadAudioFile = async (audioUri: string, filename: string): Promise<string> => {
+    try {
+      console.log('Starting audio upload process...');
+      console.log('Audio URI:', audioUri);
+      console.log('Filename:', filename);
+
+      const base64 = await FileSystem.readAsStringAsync(audioUri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      
+      console.log('Audio base64 length:', base64.length);
+
+      const arrayBuffer = decode(base64);
+      
+      console.log('Audio ArrayBuffer size:', arrayBuffer.byteLength);
+
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from('posture-audio')
+        .upload(filename, arrayBuffer, {
+          contentType: 'audio/m4a',
+          cacheControl: '3600',
+          upsert: false
+        });
+
+      if (uploadError) {
+        console.error('Audio upload error:', uploadError);
+        throw new Error(`Audio upload failed: ${uploadError.message}`);
+      }
+
+      console.log('Audio upload data:', uploadData);
+
+      const { data: { publicUrl } } = supabase.storage
+        .from('posture-audio')
+        .getPublicUrl(filename);
+
+      console.log('Audio upload successful, public URL:', publicUrl);
+      return publicUrl;
+      
+    } catch (error) {
+      console.error('Audio upload error:', error);
+      throw error;
     }
   };
 
@@ -179,123 +307,159 @@ export default function DataCollection(): JSX.Element {
     }
 
     setIsSaving(true);
+    setIsUploading(true);
+
     try {
       const timestamp = new Date().toISOString();
-      const filename = `audio_${trialId}_${timestamp.replace(/[:.]/g, '-')}.m4a`;
+      const filename = `audio_${trialId}_${Date.now()}.m4a`;
 
-      const dataPoint = {
+      console.log('Starting audio upload process...');
+      
+      const fileUrl = await uploadAudioFile(audioUri, filename);
+
+      const dataPoint: DataPoint = {
         id: `${trialId}_audio_${Date.now()}`,
-        trialId,
+        trial_id: trialId,
         timestamp,
-        researcherId,
-        audioFilename: filename,
-        originalAudioUri: audioUri,
-        sensors,
+        researcher_id: researcherId,
+        sensor_type: 'Acoustic',
+        filename,
+        file_url: fileUrl,
         label: manualVerdict,
         confidence: confidenceScore,
         notes: postureNotes,
-        deviceInfo: {
-          platform: 'mobile',
-        },
+        device_info: { platform: 'mobile' },
+        created_at: timestamp
       };
 
-      const dataDir = `${FileSystem.documentDirectory}posture_data/`;
-      const dirInfo = await FileSystem.getInfoAsync(dataDir);
-      if (!dirInfo.exists) {
-        await FileSystem.makeDirectoryAsync(dataDir, { intermediates: true });
+      console.log('Saving audio to database:', {
+        trial_id: dataPoint.trial_id,
+        sensor_type: dataPoint.sensor_type,
+        label: dataPoint.label,
+        file_url: dataPoint.file_url
+      });
+
+      const { error: dbError } = await supabase
+        .from('posture_data')
+        .insert([dataPoint]);
+
+      if (dbError) {
+        console.error('Database error:', dbError);
+        throw new Error(`Database save failed: ${dbError.message}`);
       }
 
-      const audioPath = `${dataDir}${filename}`;
-      await FileSystem.copyAsync({ from: audioUri, to: audioPath });
-
-      const metadataFile = `${dataDir}metadata_${filename.replace('.m4a', '.json')}`;
-      await FileSystem.writeAsStringAsync(metadataFile, JSON.stringify(dataPoint, null, 2));
-
-      setSavedFiles(prev => [...prev, filename]);
-
-      Alert.alert('Audio Saved!', `Saved audio file: ${filename}`);
+      setSavedCount(prev => prev + 1);
+      Alert.alert('Audio Saved!', `Audio uploaded and data saved!\nFile: ${filename}`);
+      
       setAudioUri(null);
       setManualVerdict(null);
       setPostureNotes('');
     } catch (error) {
       console.error('Error saving audio:', error);
-      Alert.alert('Error', 'Failed to save audio data.');
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
+      Alert.alert('Error', `Failed to save audio data: ${errorMessage}\n\nPlease check your internet connection and try again.`);
     } finally {
       setIsSaving(false);
+      setIsUploading(false);
     }
   };
 
-
-  const showSavedFiles = async () => {
+  const showDataSummary = async () => {
     try {
-      const dataDir = `${FileSystem.documentDirectory}posture_data/`;
-      const files = await FileSystem.readDirectoryAsync(dataDir);
-      
-      const fileList = files.map(file => `• ${file}`).join('\n');
+      const { data, error } = await supabase
+        .from('posture_data')
+        .select('sensor_type, label, confidence, created_at, file_url')
+        .eq('trial_id', trialId)
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+      if (error) {
+        throw error;
+      }
+
+      const summary = data.map((item: DatabaseDataPoint & { file_url: string }) => 
+        `• ${item.sensor_type}: ${item.label} (${item.confidence}/10)`
+      ).join('\n');
       
       Alert.alert(
-        'Saved Files',
-        `Location: ${dataDir}\n\nFiles (${files.length}):\n${fileList}`,
+        'Recent Data Points',
+        `Trial: ${trialId}\nTotal Saved: ${data.length}\n\nRecent entries:\n${summary}`,
         [
           {
-            text: 'Export Data',
-            onPress: () => exportAllData()
+            text: 'Test Image URL',
+            onPress: () => {
+              if (data.length > 0 && data[0].file_url) {
+                Alert.alert('Latest Image URL', data[0].file_url);
+              }
+            }
           },
           {
-            text: 'Copy Path',
-            onPress: () => {
-              console.log('Data directory path:', dataDir);
-            }
+            text: 'Export All Data',
+            onPress: () => exportTrialData()
           },
           { text: 'OK' }
         ]
       );
     } catch (error) {
-      Alert.alert('Error', 'Could not read saved files directory');
+      Alert.alert('Error', 'Could not fetch data summary');
+      console.error('Summary error:', error);
     }
   };
 
-  const exportAllData = async () => {
+  const exportTrialData = async () => {
     try {
-      const dataDir = `${FileSystem.documentDirectory}posture_data/`;
-      const files = await FileSystem.readDirectoryAsync(dataDir);
-      
-      let allData = [];
-      const jsonFiles = files.filter(f => f.endsWith('.json'));
-      
-      for (const jsonFile of jsonFiles) {
-        const content = await FileSystem.readAsStringAsync(`${dataDir}${jsonFile}`);
-        allData.push(JSON.parse(content));
+      const { data, error } = await supabase
+        .from('posture_data')
+        .select('*')
+        .eq('trial_id', trialId)
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        throw error;
       }
-      
+
       const exportSummary = {
-        exportDate: new Date().toISOString(),
-        totalFiles: files.length,
-        totalDataPoints: allData.length,
-        trialId: trialId,
-        researcherId: researcherId,
-        dataPoints: allData,
-        fileList: files
+        export_date: new Date().toISOString(),
+        trial_id: trialId,
+        researcher_id: researcherId,
+        total_data_points: data.length,
+        sensor_breakdown: {
+          camera: data.filter((d: DataPoint) => d.sensor_type === 'Camera').length,
+          acoustic: data.filter((d: DataPoint) => d.sensor_type === 'Acoustic').length,
+        },
+        label_breakdown: {
+          good: data.filter((d: DataPoint) => d.label === 'Good').length,
+          bad: data.filter((d: DataPoint) => d.label === 'Bad').length,
+        },
+        data_points: data
       };
       
-      const exportPath = `${FileSystem.documentDirectory}posture_export_${Date.now()}.json`;
-      await FileSystem.writeAsStringAsync(exportPath, JSON.stringify(exportSummary, null, 2));
-      
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(exportPath, {
-          mimeType: 'application/json',
-          dialogTitle: 'Export Posture Data'
-        });
-      } else {
-        Alert.alert(
-          'Export Created',
-          `Data exported to: ${exportPath}\n\nTotal data points: ${allData.length}\n\nYou can find this file in your app's documents folder.`
-        );
-      }
+      Alert.alert(
+        'Export Summary',
+        `✅ Data is stored in cloud database!\n\n` +
+        `📊 Trial: ${trialId}\n` +
+        `📷 Camera samples: ${exportSummary.sensor_breakdown.camera}\n` +
+        `🎤 Audio samples: ${exportSummary.sensor_breakdown.acoustic}\n` +
+        `✅ Good posture: ${exportSummary.label_breakdown.good}\n` +
+        `❌ Bad posture: ${exportSummary.label_breakdown.bad}\n\n` +
+        `All files with URLs are ready for ML training!`,
+        [
+          {
+            text: 'Test Image Access',
+            onPress: () => {
+              const cameraData = data.filter(d => d.sensor_type === 'Camera');
+              if (cameraData.length > 0) {
+                Alert.alert('Test Image URL', `Copy this URL to test:\n\n${cameraData[0].file_url}`);
+              }
+            }
+          },
+          { text: 'Great!' }
+        ]
+      );
       
     } catch (error) {
       console.error('Export error:', error);
-      Alert.alert('Export Error', 'Failed to export data');
+      Alert.alert('Export Error', 'Failed to export data summary');
     }
   };
 
@@ -312,12 +476,13 @@ export default function DataCollection(): JSX.Element {
           <Text style={styles.infoText}>Researcher: {researcherId}</Text>
           <Text style={styles.infoText}>Sensors: {sensors.join(', ')}</Text>
           <Text style={styles.infoText}>Photos Collected: {photoCount}</Text>
-          {savedFiles.length > 0 && (
+          <Text style={styles.infoText}>☁️ Cloud Saved: {savedCount}</Text>
+          {savedCount > 0 && (
             <TouchableOpacity 
               style={styles.viewFilesButton} 
-              onPress={showSavedFiles}
+              onPress={showDataSummary}
             >
-              <Text style={styles.viewFilesText}>📁 View Saved Files ({savedFiles.length})</Text>
+              <Text style={styles.viewFilesText}>📊 View Data Summary ({savedCount})</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -328,6 +493,13 @@ export default function DataCollection(): JSX.Element {
         showsVerticalScrollIndicator={false}
         nestedScrollEnabled={true}
       >
+        {/* Upload Status Indicator */}
+        {isUploading && (
+          <View style={styles.uploadingContainer}>
+            <Text style={styles.uploadingText}>☁️ Uploading to cloud...</Text>
+          </View>
+        )}
+
         {sensors.includes("Camera") && !photo ? (
           <View style={styles.captureSection}>
             <View style={styles.instructionContainer}>
@@ -437,14 +609,13 @@ export default function DataCollection(): JSX.Element {
                 disabled={!manualVerdict || isSaving}
               >
                 <Text style={styles.saveButtonText}>
-                  {isSaving ? 'Saving...' : 'Save & Continue'}
+                  {isSaving ? 'Uploading...' : 'Save to Cloud'}
                 </Text>
               </TouchableOpacity>
             </View>
           </View>
         ) : null}
 
-        {/* AUDIO CAPTURE SECTION */}
         {sensors.includes("Acoustic") && (
           <View style={{ marginVertical: 20, paddingHorizontal: 16 }}>
             <Text style={{ color: 'white', fontSize: 20, fontWeight: 'bold', marginBottom: 10 }}>
@@ -453,7 +624,6 @@ export default function DataCollection(): JSX.Element {
             <AudioCapture onAudioRecorded={uri => setAudioUri(uri)} />
               {audioUri && (
                 <View style={{ marginTop: 20 }}>
-                  {/* Manual Labeling Section for Audio */}
                   <View style={styles.labelingContainer}>
                     <Text style={styles.labelingTitle}>🏷️ Manual Label for Audio (Required)</Text>
 
@@ -515,7 +685,6 @@ export default function DataCollection(): JSX.Element {
                     />
                   </View>
 
-                  {/* Retake + Save Button */}
                   <View style={styles.actionButtons}>
                     <TouchableOpacity
                       style={styles.retakeButton}
@@ -537,7 +706,7 @@ export default function DataCollection(): JSX.Element {
                       disabled={!manualVerdict || isSaving}
                     >
                       <Text style={styles.saveButtonText}>
-                        {isSaving ? 'Saving...' : 'Save & Continue'}
+                        {isSaving ? 'Uploading...' : 'Save to Cloud'}
                       </Text>
                     </TouchableOpacity>
                   </View>
@@ -545,12 +714,10 @@ export default function DataCollection(): JSX.Element {
               )}
           </View>
         )}
-
       </ScrollView>
     </ScrollView>
   );
 }
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -581,6 +748,18 @@ const styles = StyleSheet.create({
     color: '#E5E5E5',
     fontSize: 14,
     marginBottom: 5,
+  },
+  uploadingContainer: {
+    backgroundColor: '#7C3AED',
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  uploadingText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '500',
   },
   bodySection: {
     flex: 1,
