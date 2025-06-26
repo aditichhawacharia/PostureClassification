@@ -464,10 +464,11 @@ export default function DataCollection(): JSX.Element {
   };
 
   return (
-    <ScrollView 
-      style={styles.container} 
+    <ScrollView
+      style={styles.container}
       contentContainerStyle={styles.contentContainer}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
       <ThemedView style={styles.headerSection}>
         <ThemedText style={styles.headerText}>Posture Data Collection</ThemedText>
@@ -488,11 +489,7 @@ export default function DataCollection(): JSX.Element {
         </View>
       </ThemedView>
 
-      <ScrollView 
-        style={styles.bodySection}
-        showsVerticalScrollIndicator={false}
-        nestedScrollEnabled={true}
-      >
+      
         {/* Upload Status Indicator */}
         {isUploading && (
           <View style={styles.uploadingContainer}>
@@ -714,7 +711,6 @@ export default function DataCollection(): JSX.Element {
               )}
           </View>
         )}
-      </ScrollView>
     </ScrollView>
   );
 }
@@ -726,6 +722,7 @@ const styles = StyleSheet.create({
   contentContainer: {
     flexGrow: 1,
     padding: 20,
+    paddingBottom:100,
   },
   headerSection: {
     alignItems: 'center',
