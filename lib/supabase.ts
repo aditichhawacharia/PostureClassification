@@ -47,7 +47,6 @@ export interface DatabaseDataPoint {
 }
 
 export class PostureDataService {
-  // Upload image file to Supabase storage
   static async uploadImageFile(imageUri: string, filename: string): Promise<string> {
     try {
       console.log('Starting image upload process...');
@@ -92,7 +91,6 @@ export class PostureDataService {
     }
   }
 
-  // Upload audio file to Supabase storage
   static async uploadAudioFile(audioUri: string, filename: string): Promise<string> {
     try {
       console.log('Starting audio upload process...');

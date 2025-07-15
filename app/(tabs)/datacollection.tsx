@@ -83,10 +83,8 @@ export default function DataCollection(): JSX.Element {
   const [photo, setPhoto] = useState<string | null>(null);
   const [audioUri, setAudioUri] = useState<string | null>(null);
   
-  // Separate state for overall posture
   const [overallPosture, setOverallPosture] = useState<0 | 1 | 0.5>(0.5);
   
-  // Separate state for detailed posture labels
   const [detailedPostureLabels, setDetailedPostureLabels] = useState<DetailedPostureLabels>({
     hunched_shoulders: 0.5,
     forward_neck: 0.5,
