@@ -10,16 +10,17 @@ export default function AudioCapture({ onAudioRecorded }: AudioCaptureProps) {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [recording, setRecording] = useState<Audio.Recording | null>(null);
   const [recordedURI, setRecordedURI] = useState<string | null>(null);
+  const [sound, setSound] = useState<Audio.Sound | null>(null);
   const countdownRef = useRef<NodeJS.Timeout | null>(null);
   const pulseAnimRecording = useRef(new Animated.Value(1)).current;
 
-  // Countdown effect: runs only when countdown is active (non-null)
+  // Countdown effect
   useEffect(() => {
     if (countdown === null) return;
 
     if (countdown === 0) {
       startRecording();
-      setCountdown(null); // hide countdown once recording starts
+      setCountdown(null);
       return;
     }
 
@@ -32,7 +33,7 @@ export default function AudioCapture({ onAudioRecorded }: AudioCaptureProps) {
     };
   }, [countdown]);
 
-  // Pulsing animation while recording
+  // Pulsing animation during recording
   useEffect(() => {
     if (recording) {
       Animated.loop(
@@ -67,6 +68,21 @@ export default function AudioCapture({ onAudioRecorded }: AudioCaptureProps) {
         playsInSilentModeIOS: true,
       });
 
+      // 🔊 Play 1kHz.wav ONCE as developer signal
+      const confirmationTone = new Audio.Sound();
+      await confirmationTone.loadAsync(require('../assets/1kHz.wav'));
+      await confirmationTone.playAsync();
+      await new Promise(resolve => setTimeout(resolve, 2000)); // wait 2s
+      await confirmationTone.unloadAsync();
+
+      // 🔁 Play chirp.wav in a loop
+      const soundObject = new Audio.Sound();
+      await soundObject.loadAsync(require('../assets/chirp.wav'));
+      await soundObject.setIsLoopingAsync(true);
+      await soundObject.playAsync();
+      setSound(soundObject);
+
+      // 🎙️ Start audio recording
       const { recording } = await Audio.Recording.createAsync(
         Audio.RecordingOptionsPresets.HIGH_QUALITY
       );
@@ -81,14 +97,23 @@ export default function AudioCapture({ onAudioRecorded }: AudioCaptureProps) {
       if (recording) {
         await recording.stopAndUnloadAsync();
         const uri = recording.getURI();
-        setRecordedURI(uri);
         setRecording(null);
+        setRecordedURI(uri);
         if (uri) onAudioRecorded(uri);
+      }
+
+      // Stop and unload the sound
+      if (sound) {
+        await sound.stopAsync();
+        await sound.unloadAsync();
+        setSound(null);
       }
     } catch (err) {
       console.error('Failed to stop recording:', err);
     }
   };
+
+  // UI
 
   if (countdown !== null) {
     return (
@@ -115,7 +140,9 @@ export default function AudioCapture({ onAudioRecorded }: AudioCaptureProps) {
               },
             ]}
           />
-          <Text style={styles.recordingText}>Recording... press stop when ready</Text>
+          <Text style={styles.recordingText}>
+            Recording... press stop when ready
+          </Text>
         </View>
         <Button title="Stop Recording" onPress={stopRecording} />
       </View>
@@ -168,6 +195,6 @@ const styles = StyleSheet.create({
   },
   recordingText: {
     fontSize: 16,
-    color: 'white'
+    color: 'white',
   },
 });
